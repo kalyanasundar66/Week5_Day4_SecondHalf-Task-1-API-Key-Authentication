@@ -1,4 +1,3 @@
-
 import os
 import hashlib
 import secrets
@@ -39,7 +38,6 @@ def verify_api_key(
 
     # 1. Check missing API key
     if not x_api_key:
-
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
             detail="API key is missing"
@@ -60,16 +58,14 @@ def verify_api_key(
             continue
 
         if secrets.compare_digest(
-            x_api_key,
-            configured_key
+            x_api_key.encode("utf-8"),
+            configured_key.encode("utf-8")
         ):
-
             authenticated_user = username
             break
 
     # 4. Reject invalid API key
     if authenticated_user is None:
-
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="Invalid API key"
@@ -82,7 +78,6 @@ def verify_api_key(
     user = find_user_by_key_hash(key_hash)
 
     if user is None:
-
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
             detail="API key is not registered"

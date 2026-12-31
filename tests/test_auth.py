@@ -145,3 +145,14 @@ def test_request_counter_increments(client):
     assert second_count == first_count + 1
 
     assert second_response.json()["username"] == "arun"
+
+
+def test_non_ascii_api_key_returns_403(client):
+    response = client.post(
+        "/chat",
+        headers={"x-api-key": b"cl\xe9-invalide-\xe9"},
+        json={"message": "Hello"}
+    )
+
+    assert response.status_code == 403
+    assert response.json() == {"detail": "Invalid API key"}

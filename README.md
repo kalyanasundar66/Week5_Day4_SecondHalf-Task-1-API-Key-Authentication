@@ -22,6 +22,7 @@ Two users are registered using API keys configured in environment variables. Inc
 - API key authentication using the `x-api-key` header.
 - FastAPI dependency-based authentication.
 - Constant-time API key comparison using `secrets.compare_digest()`.
+- UTF-8 byte comparison to safely handle non-ASCII input during API key validation.
 - HTTP 401 response for missing API keys.
 - HTTP 403 response for invalid API keys.
 - SHA-256 hashing before database storage and lookup.
@@ -177,53 +178,54 @@ The `verify_api_key` dependency performs these operations:
 1. Reads the `x-api-key` HTTP header.
 2. Returns HTTP 401 if the key is missing.
 3. Loads configured API keys from environment variables.
-4. Uses `secrets.compare_digest()` to compare the incoming key against configured keys.
-5. Returns HTTP 403 if the key is invalid.
-6. Generates a SHA-256 hash of a valid key.
-7. Looks up the corresponding user in SQLite.
-8. Increments the user's request counter.
-9. Returns authenticated user information.
+4. Encodes incoming and configured keys as UTF-8 bytes.
+5. Uses `secrets.compare_digest()` for constant-time comparison.
+6. Returns HTTP 403 if the key is invalid.
+7. Generates a SHA-256 hash of a valid key.
+8. Looks up the corresponding user in SQLite.
+9. Increments the user's request counter.
+10. Returns authenticated user information.
 
 ### Authentication Flow
 
 ```text
-             Client Request
+              Client Request
                    |
                    v
-           Read x-api-key Header
+            Read x-api-key Header
                    |
                    v
-          Is API Key Present?
-              /         \
-            No           Yes
-            |             |
-            v             v
-         HTTP 401    Compare with
-                     Configured Keys
+           Is API Key Present?
+               /         \
+             No           Yes
+             |             |
+             v             v
+          HTTP 401    Compare with
+                      Configured Keys
                           |
                           v
-                    Is Key Valid?
-                     /       \
-                   No         Yes
-                   |           |
-                   v           v
-                HTTP 403   Generate SHA-256
+                     Is Key Valid?
+                      /       \
+                    No         Yes
+                    |           |
+                    v           v
+                 HTTP 403   Generate SHA-256
                                Hash
                                 |
                                 v
-                         Lookup User in
-                            SQLite
+                          Lookup User in
+                             SQLite
                                 |
                                 v
-                       Increment Request
-                            Counter
+                        Increment Request
+                             Counter
                                 |
                                 v
-                      Return Authenticated
-                            Response
+                       Return Authenticated
+                             Response
                                 |
                                 v
-                            HTTP 200
+                             HTTP 200
 ```
 
 ## API Endpoints
@@ -375,6 +377,14 @@ Example response:
 
 The request counter increases after each successfully authenticated request to a protected endpoint.
 
+### 6. Non-ASCII API Key Handling
+
+The authentication comparison encodes both values as UTF-8 bytes before calling `secrets.compare_digest()`.
+
+This avoids the `TypeError` that can occur when comparing non-ASCII Python strings directly.
+
+The regression test verifies that an invalid non-ASCII API key is rejected with HTTP `403 Forbidden`.
+
 ## Automated Testing
 
 Run the complete test suite:
@@ -393,17 +403,17 @@ python -m pytest --collect-only -v
 
 | Test | Expected Result |
 |---|---|
-| Public health check | HTTP 200 |
-| Missing API key | HTTP 401 |
-| Invalid API key | HTTP 403 |
-| Valid API key for User 1 | HTTP 200 |
-| Valid API key for User 2 | HTTP 200 |
-| Request counter increments | Counter increases by one |
+| `test_health_is_public` | HTTP 200 |
+| `test_missing_api_key_returns_401` | HTTP 401 |
+| `test_invalid_api_key_returns_403` | HTTP 403 |
+| `test_valid_api_key_returns_200` | HTTP 200 |
+| `test_second_user_authentication` | HTTP 200 |
+| `test_request_counter_increments` | Counter increases by one |
+| `test_non_ascii_api_key_returns_403` | HTTP 403 |
 
 ### Verified Test Results
 
-<details>
-<summary>Latest test execution</summary>
+Latest test execution:
 
 ```text
 tests/test_auth.py::test_health_is_public PASSED
@@ -412,13 +422,12 @@ tests/test_auth.py::test_invalid_api_key_returns_403 PASSED
 tests/test_auth.py::test_valid_api_key_returns_200 PASSED
 tests/test_auth.py::test_second_user_authentication PASSED
 tests/test_auth.py::test_request_counter_increments PASSED
+tests/test_auth.py::test_non_ascii_api_key_returns_403 PASSED
 
-======================== 6 passed in 1.85s ========================
+======================== 7 passed in 1.73s ========================
 ```
 
-</details>
-
-**Final verified result: 6 passed, 0 failed, 0 warnings.**
+**Final verified result: 7 passed, 0 failed.**
 
 ### Pytest Warning Configuration
 
@@ -442,9 +451,9 @@ The `screenshots/` directory contains evidence of the following:
 4. Invalid API key returning HTTP 403.
 5. Valid API key returning HTTP 200.
 6. Per-user request counter verification.
-7. Automated pytest results.
+7. Automated pytest results showing seven passing tests.
 
-Sensitive API key values should remain redacted in all published screenshots.
+Sensitive API key values should remain completely redacted in all published screenshots.
 
 ## Security Considerations
 
@@ -452,6 +461,7 @@ Sensitive API key values should remain redacted in all published screenshots.
 - Never commit `.env` files or plaintext API keys.
 - Store API key hashes instead of original API keys.
 - Use `secrets.compare_digest()` for constant-time comparison.
+- Encode comparison values consistently as UTF-8 bytes.
 - Use HTTPS when deploying outside localhost.
 - Generate strong, random API keys.
 - Rotate exposed or compromised keys.
@@ -469,12 +479,14 @@ Through this project, the following concepts were implemented and tested:
 - FastAPI dependency injection.
 - HTTP authentication and authorization status codes.
 - Constant-time comparison.
+- UTF-8 byte encoding.
 - SHA-256 hashing.
 - Environment-based secret management.
 - SQLite database operations.
 - Multiple-user authentication.
 - Per-user request tracking.
 - Automated testing with FastAPI TestClient and pytest.
+- Regression testing for non-ASCII input.
 - Pytest warning configuration.
 
 ## Future Improvements
