@@ -1,23 +1,15 @@
-
 import os
 
 import pytest
+from dotenv import load_dotenv
 from fastapi.testclient import TestClient
 
 from app.main import app
 
+load_dotenv()
 
-# API keys from environment variables
-USER_1_KEY = os.getenv(
-    "API_KEY_USER_1",
-    "arun-secret-key-123456789"
-)
-
-USER_2_KEY = os.getenv(
-    "API_KEY_USER_2",
-    "kumar-secret-key-987654321"
-)
-
+USER_1_KEY = os.environ["API_KEY_USER_1"]
+USER_2_KEY = os.environ["API_KEY_USER_2"]
 
 @pytest.fixture
 def client():

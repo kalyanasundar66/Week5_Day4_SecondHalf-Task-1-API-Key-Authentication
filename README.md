@@ -1,13 +1,12 @@
-
 # API Key Authentication
 
-A secure API key authentication system built using **FastAPI, Python, and SQLite**. This project demonstrates API key validation, constant-time comparison, SHA-256 hashing, protected API routes, user registration, and per-user request counting.
+A FastAPI-based API key authentication system using Python, SQLite, and environment variables. This project demonstrates secure API key validation, constant-time comparison, SHA-256 hashing, protected API endpoints, multiple-user authentication, and per-user request tracking.
 
 ## Project Overview
 
-This project implements header-based API authentication using the `x-api-key` request header.
+This project implements header-based API authentication using the `x-api-key` HTTP request header.
 
-Two users are registered using API keys configured in environment variables. The application validates incoming API keys, hashes them using SHA-256, looks up the corresponding user in SQLite, and tracks authenticated requests.
+Two users are registered using API keys configured in environment variables. Incoming API keys are validated, hashed using SHA-256, matched against stored database hashes, and tracked using a per-user request counter.
 
 ### Authentication Behavior
 
@@ -22,9 +21,9 @@ Two users are registered using API keys configured in environment variables. The
 
 - API key authentication using the `x-api-key` header.
 - FastAPI dependency-based authentication.
-- Secure constant-time key comparison using `secrets.compare_digest()`.
-- HTTP 401 response for missing keys.
-- HTTP 403 response for invalid keys.
+- Constant-time API key comparison using `secrets.compare_digest()`.
+- HTTP 401 response for missing API keys.
+- HTTP 403 response for invalid API keys.
 - SHA-256 hashing before database storage and lookup.
 - SQLite database with two registered users.
 - Per-user authenticated request counter.
@@ -32,8 +31,9 @@ Two users are registered using API keys configured in environment variables. The
 - Protected `/chat` endpoint.
 - Protected `/chat/profile` endpoint.
 - Pydantic request and response models.
+- Environment-based secret management using `python-dotenv`.
 - Automated tests using pytest and FastAPI TestClient.
-- Environment variable management using python-dotenv.
+- Specific pytest warning filter for the known Starlette/AnyIO deprecation warning.
 
 ## Technologies Used
 
@@ -48,7 +48,7 @@ Two users are registered using API keys configured in environment variables. The
 | pytest | Automated testing |
 | HTTPX | API test client |
 | hashlib | SHA-256 API key hashing |
-| secrets | Constant-time key comparison |
+| secrets | Constant-time API key comparison |
 
 ## Project Structure
 
@@ -81,11 +81,12 @@ API Key Authentication/
 ├── .env
 ├── .env.example
 ├── .gitignore
+├── pytest.ini
 ├── requirements.txt
 └── README.md
 ```
 
-**Note:** The SQLite database and actual `.env` file are excluded from Git.
+**Note:** The actual `.env` file and SQLite database are excluded from Git using `.gitignore`. They are created locally when configuring and running the project.
 
 ## Installation and Setup
 
@@ -114,30 +115,38 @@ Windows PowerShell:
 ### 4. Install dependencies
 
 ```powershell
-pip install -r requirements.txt
+python -m pip install -r requirements.txt
 ```
 
 ## Environment Configuration
 
 Create a `.env` file in the project root.
 
-```env
-API_KEY_USER_1=replace-with-user-one-secret
-API_KEY_USER_2=replace-with-user-two-secret
+```dotenv
+API_KEY_USER_1=replace-with-a-strong-random-key
+API_KEY_USER_2=replace-with-another-strong-random-key
 
 DATABASE_PATH=data/api_keys.db
 ```
 
-The project uses two development users:
+The application uses two development users:
 
 | Username | Environment Variable |
 |---|---|
 | arun | API_KEY_USER_1 |
 | kumar | API_KEY_USER_2 |
 
-Use strong, randomly generated API keys. Never commit `.env` to GitHub.
+Generate strong random API keys locally:
 
-The `.env.example` file provides placeholder values for configuration.
+```powershell
+python -c "import secrets; print(secrets.token_urlsafe(32)); print(secrets.token_urlsafe(32))"
+```
+
+Copy the generated values into your local `.env` file.
+
+**Security:** Never commit `.env` or expose actual API keys in screenshots, source code, logs, or public repositories.
+
+The `.env.example` file contains placeholder configuration values.
 
 ## Database Design
 
@@ -155,7 +164,7 @@ SQLite stores registered users and their hashed API keys.
 ### Database Operations
 
 - `initialize_database()` creates the users table.
-- `find_user_by_key_hash()` looks up registered users.
+- `find_user_by_key_hash()` looks up registered users using the API key hash.
 - `increment_request_count()` increments authenticated requests.
 - `get_request_count()` retrieves a user's request count.
 
@@ -163,57 +172,58 @@ Original API keys are not stored in SQLite.
 
 ## Authentication Implementation
 
-The `verify_api_key` dependency performs the following operations:
+The `verify_api_key` dependency performs these operations:
 
 1. Reads the `x-api-key` HTTP header.
 2. Returns HTTP 401 if the key is missing.
-3. Loads configured API keys from `.env`.
+3. Loads configured API keys from environment variables.
 4. Uses `secrets.compare_digest()` to compare the incoming key against configured keys.
 5. Returns HTTP 403 if the key is invalid.
 6. Generates a SHA-256 hash of a valid key.
 7. Looks up the corresponding user in SQLite.
 8. Increments the user's request counter.
-9. Returns the authenticated user information.
+9. Returns authenticated user information.
 
 ### Authentication Flow
 
 ```text
-Client Request
-      |
-      v
-Read x-api-key Header
-      |
-      v
-Is API Key Present?
-      |
-   No |-----> HTTP 401
-      |
-     Yes
-      |
-      v
-Compare with .env Keys
-      |
-      v
-Is API Key Valid?
-      |
-   No |-----> HTTP 403
-      |
-     Yes
-      |
-      v
-Generate SHA-256 Hash
-      |
-      v
-Lookup User in SQLite
-      |
-      v
-Increment Request Counter
-      |
-      v
-Return Authenticated Response
-      |
-      v
-HTTP 200
+             Client Request
+                   |
+                   v
+           Read x-api-key Header
+                   |
+                   v
+          Is API Key Present?
+              /         \
+            No           Yes
+            |             |
+            v             v
+         HTTP 401    Compare with
+                     Configured Keys
+                          |
+                          v
+                    Is Key Valid?
+                     /       \
+                   No         Yes
+                   |           |
+                   v           v
+                HTTP 403   Generate SHA-256
+                               Hash
+                                |
+                                v
+                         Lookup User in
+                            SQLite
+                                |
+                                v
+                       Increment Request
+                            Counter
+                                |
+                                v
+                      Return Authenticated
+                            Response
+                                |
+                                v
+                            HTTP 200
 ```
 
 ## API Endpoints
@@ -269,6 +279,8 @@ Expected response:
 ```
 
 HTTP Status: `200 OK`
+
+No API key is required.
 
 ### 2. Missing API Key
 
@@ -331,7 +343,7 @@ Request body:
 }
 ```
 
-Expected response:
+Example response for User 1:
 
 ```json
 {
@@ -365,7 +377,7 @@ The request counter increases after each successfully authenticated request to a
 
 ## Automated Testing
 
-Run all tests:
+Run the complete test suite:
 
 ```powershell
 python -m pytest -v
@@ -390,15 +402,39 @@ python -m pytest --collect-only -v
 
 ### Verified Test Results
 
-**6 tests passed, 1 warning.**
+<details>
+<summary>Latest test execution</summary>
 
-The warning is a dependency deprecation warning and did not affect test execution.
+```text
+tests/test_auth.py::test_health_is_public PASSED
+tests/test_auth.py::test_missing_api_key_returns_401 PASSED
+tests/test_auth.py::test_invalid_api_key_returns_403 PASSED
+tests/test_auth.py::test_valid_api_key_returns_200 PASSED
+tests/test_auth.py::test_second_user_authentication PASSED
+tests/test_auth.py::test_request_counter_increments PASSED
 
-See the `screenshots/07_pytest_results.png` evidence file for the test output.
+======================== 6 passed in 1.85s ========================
+```
+
+</details>
+
+**Final verified result: 6 passed, 0 failed, 0 warnings.**
+
+### Pytest Warning Configuration
+
+The project includes `pytest.ini`:
+
+```ini
+[pytest]
+filterwarnings =
+    ignore:The anyio.abc.BlockingPortal alias is deprecated, use anyio.from_thread.BlockingPortal instead.:DeprecationWarning:starlette.testclient
+```
+
+This filters the specific Starlette TestClient deprecation warning. It does not upgrade or change the underlying dependencies and does not suppress unrelated warnings.
 
 ## Screenshots
 
-The `screenshots/` directory contains evidence of:
+The `screenshots/` directory contains evidence of the following:
 
 1. Swagger API documentation.
 2. Public health check returning HTTP 200.
@@ -408,19 +444,22 @@ The `screenshots/` directory contains evidence of:
 6. Per-user request counter verification.
 7. Automated pytest results.
 
+Sensitive API key values should remain redacted in all published screenshots.
+
 ## Security Considerations
 
-- Keep API keys in environment variables.
-- Never commit `.env` files or original API keys.
-- Store API key hashes instead of plaintext API keys.
+- Store API keys in environment variables.
+- Never commit `.env` files or plaintext API keys.
+- Store API key hashes instead of original API keys.
 - Use `secrets.compare_digest()` for constant-time comparison.
 - Use HTTPS when deploying outside localhost.
-- Use strong, randomly generated API keys.
-- Implement API key rotation and revocation for production.
-- Consider rate limiting and access auditing.
+- Generate strong, random API keys.
+- Rotate exposed or compromised keys.
+- Implement API key revocation and expiration for production.
+- Consider rate limiting and authentication audit logging.
 - Protect database files and backups.
 
-**Production note:** SHA-256 is used here to demonstrate hashed API key storage. A production system may use keyed HMAC-SHA-256, with a securely stored server-side secret, together with key identifiers and rotation support.
+**Production note:** SHA-256 is used here to demonstrate hashed API key storage. A production implementation can use keyed HMAC-SHA-256, securely managed server-side secrets, key identifiers, and rotation support.
 
 ## Learning Outcomes
 
@@ -433,9 +472,10 @@ Through this project, the following concepts were implemented and tested:
 - SHA-256 hashing.
 - Environment-based secret management.
 - SQLite database operations.
-- Multiple user authentication.
+- Multiple-user authentication.
 - Per-user request tracking.
-- FastAPI TestClient and pytest.
+- Automated testing with FastAPI TestClient and pytest.
+- Pytest warning configuration.
 
 ## Future Improvements
 
